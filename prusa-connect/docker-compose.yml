@@ -55,6 +55,16 @@ services:
             host_records: own
           overlay: config/config.d/resources.json
           modules: config/config.d/modules
+          modules_local:
+            github.com/prusa3d/parts: /opt/modules/parts
+            github.com/prusa3d/fleet-stats: /opt/modules/fleet-stats
+            github.com/prusa3d/buddy-debug-logs: /opt/modules/buddy-debug-logs
+            github.com/prusa3d/threemf: /opt/modules/threemf
+            github.com/prusa3d/server-slicing: /opt/modules/server-slicing
+            github.com/prusa3d/materials: /opt/modules/materials
+            github.com/prusa3d/buddy3d-camera: /opt/modules/buddy3d-camera
+            github.com/prusa3d/easyprint: /opt/modules/easyprint
+            github.com/prusa3d/simple-queue: /opt/modules/simple-queue
           principal: operator
           authz:
             database: config/config.d/authz.db
