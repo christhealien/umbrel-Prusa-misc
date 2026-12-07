@@ -3,7 +3,7 @@ id: prusa-connect
 name: Prusa Connect
 tagline: "Run your own server for your 3D printers: no cloud, no account"
 category: automation
-version: "0.1.0-beta.3"
+version: "0.1.0-beta.3-custom.2"
 port: 8795
 description: >-
   Prusa Connect is a server for your 3D printers that you run yourself. See the state, temperatures and
@@ -11,7 +11,7 @@ description: >-
   printers, print history and files stay on this machine.
 
 
-  This is the upstream server, unmodified, on release 0.1.0-beta.3. It is a public beta: the
+  This is a fork of the upstream server (release 0.1.0-beta.3) that adds renaming of accounts on the People page. It is a public beta: the
   configuration and API can still change between releases.
 
 
@@ -37,12 +37,16 @@ description: >-
 developer: Prusa Research (upstream); packaging by christhealien
 website: https://github.com/prusa3d/prusa-connect
 dependencies: []
-repo: https://github.com/prusa3d/prusa-connect
+repo: https://github.com/christhealien/prusa-connect
 support: https://github.com/christhealien/umbrel-Prusa-misc/issues
 submitter: christhealien
 submission: https://github.com/christhealien/umbrel-Prusa-misc
 icon: https://raw.githubusercontent.com/prusa3d/prusa-connect/v0.1.0-beta.3/frontend/public/icons/icon.svg
 releaseNotes: |-
+  **0.1.0-beta.3-custom.2**
+
+  - Now runs the fork ghcr.io/christhealien/prusa-connect: rename a person's username and display name from the People page.
+
   **0.1.0-beta.3**
 
   - First release in this store: the upstream Prusa Connect server 0.1.0-beta.3.

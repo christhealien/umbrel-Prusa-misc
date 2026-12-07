@@ -125,7 +125,7 @@ services:
   # One-shot: restores a backup dropped into Downloads/prusa-connect/import (if there is one), then
   # makes the first account "admin" with the password Umbrel shows for this app (if there is none yet)
   setup:
-    image: ghcr.io/prusa3d/prusa-connect:0.1.0-beta.3@sha256:52467861e36daa98abb5209d7642b9d0d1def434a6d419a99a108365ff8fb141
+    image: ghcr.io/christhealien/prusa-connect:0.1.0-beta.3-custom.2@sha256:2154ad91c964c2277400826411deb2a78d86fd1cadae82f4ef875790ea1c71ef
     restart: "no"
     working_dir: /
     read_only: true
@@ -174,8 +174,8 @@ services:
       - ${UMBREL_ROOT}/data/storage/downloads/prusa-connect:/share
 
   server:
-    # Upstream image, unmodified: https://github.com/prusa3d/prusa-connect (multi-arch, amd64 + arm64)
-    image: ghcr.io/prusa3d/prusa-connect:0.1.0-beta.3@sha256:52467861e36daa98abb5209d7642b9d0d1def434a6d419a99a108365ff8fb141
+    # Fork of https://github.com/prusa3d/prusa-connect with account rename (multi-arch, amd64 + arm64)
+    image: ghcr.io/christhealien/prusa-connect:0.1.0-beta.3-custom.2@sha256:2154ad91c964c2277400826411deb2a78d86fd1cadae82f4ef875790ea1c71ef
     restart: on-failure
     stop_grace_period: 20s
     working_dir: /
@@ -209,7 +209,7 @@ services:
   # when the app starts, then every 24 hours, and whenever a file named export-now appears in
   # Downloads/prusa-connect. Keeps the newest 7.
   exporter:
-    image: ghcr.io/prusa3d/prusa-connect:0.1.0-beta.3@sha256:52467861e36daa98abb5209d7642b9d0d1def434a6d419a99a108365ff8fb141
+    image: ghcr.io/christhealien/prusa-connect:0.1.0-beta.3-custom.2@sha256:2154ad91c964c2277400826411deb2a78d86fd1cadae82f4ef875790ea1c71ef
     restart: on-failure
     working_dir: /
     read_only: true
