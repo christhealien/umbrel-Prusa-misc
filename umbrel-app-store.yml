@@ -1,0 +1,2 @@
+id: "prusa" # prefix every app id in this store must start with (letters and dashes only)
+name: "umbrel-Prusa-misc"

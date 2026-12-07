@@ -1,0 +1,240 @@
+version: "3.7"
+
+services:
+  # Umbrel's own login protects the dashboard. Printers do not go through it: they use the printer
+  # port (8797) below, which serves only the printers' wire paths.
+  app_proxy:
+    environment:
+      APP_HOST: prusa-connect_server_1
+      APP_PORT: 8080
+
+  # One-shot (root): creates the data folders, seeds the config the first time, and makes the shared
+  # folder Downloads/prusa-connect (export/ and import/) that the export and import steps use
+  init:
+    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        d=/app/data
+        s=/downloads/prusa-connect
+        mkdir -p "$$d/config/config.d" "$$d/data" "$$d/files" "$$d/storage" "$$d/tmp"
+        if [ ! -s "$$d/config/config.yaml" ]; then
+        cat > "$$d/config/config.yaml" <<'CFG'
+        persistence:
+          type: sqlite
+          postgres:
+            dsn: ''
+        core:
+          api:
+            addr: :8080
+            tls:
+              certificate: ''
+              key: ''
+            allowed_origins: []
+            request_timeout: 30s
+            stream_timeout: 6h
+            max_upload_size: 209715200
+          log:
+            level: info
+            format: text
+          frontend:
+            enabled: true
+            title: Prusa Connect
+            default_language: en
+            theme: system
+            printer_address: http://umbrel.local:8797
+          discovery:
+            enabled: false
+            services:
+            - _prusalink._tcp
+            - _prusa-connect._tcp
+            hidden: false
+            host_records: own
+          overlay: config/config.d/resources.json
+          modules: config/config.d/modules
+          principal: operator
+          authz:
+            database: config/config.d/authz.db
+            org_admin_handover: false
+          trusted_proxies: []
+          site: local
+          events:
+            heartbeat: 15s
+            retry: 2s
+            max_streams_per_principal: 64
+          auth:
+            issuer: ''
+            client_id: ''
+            redirect_uri: ''
+            local: false
+          shutdown_timeout: 15s
+        resources:
+          storage:
+            local:
+              type: filesystem
+              enabled: true
+              required: false
+              config:
+                root: ./storage
+          sink:
+            graphql:
+              type: com.github.aux.prusa3d.graphql/graphql
+              runtime: service
+              enabled: false
+              required: false
+              service:
+                path: plugins/graphql
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+                contract_major: 1
+                mount: /graphql
+          link:
+            fractal:
+              type: com.github.aux.prusa3d.fractal/fractal
+              runtime: service
+              enabled: false
+              required: false
+              service:
+                path: plugins/fractal
+                checksum: sha256:0000000000000000000000000000000000000000000000000000000000000000
+                contract_major: 1
+        CFG
+          echo "created config.yaml (release 0.1.0-beta.3 defaults, comments removed)"
+        fi
+        chown -R 10001:10001 "$$d/config" "$$d/data" "$$d/files" "$$d/storage" "$$d/tmp"
+        chmod 644 "$$d/config/config.yaml"
+        # the shared folder you can see in Files -> Downloads -> prusa-connect
+        mkdir -p "$$s/export" "$$s/import"
+        chmod 0777 "$$s" "$$s/export" "$$s/import"
+    volumes:
+      - ${APP_DATA_DIR}/data:/app/data
+      - ${UMBREL_ROOT}/data/storage/downloads:/downloads
+
+  # One-shot: restores a backup dropped into Downloads/prusa-connect/import (if there is one), then
+  # makes the first account "admin" with the password Umbrel shows for this app (if there is none yet)
+  setup:
+    image: ghcr.io/prusa3d/prusa-connect:0.1.0-beta.3@sha256:52467861e36daa98abb5209d7642b9d0d1def434a6d419a99a108365ff8fb141
+    restart: "no"
+    working_dir: /
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -u
+        bin=/prusa_connect
+        cfg=/config/config.yaml
+        imp=/share/import
+        id=""
+        for d in $$(ls -1d "$$imp"/*/ 2>/dev/null | sort); do
+          [ -f "$${d}manifest.json" ] && id=$$(basename "$$d")
+        done
+        if [ -n "$$id" ]; then
+          echo "import: found backup $$id"
+          if [ -f /config/config.d/authz.db ]; then
+            "$$bin" backup create -config "$$cfg" -to /share/export || echo "import: pre-import snapshot failed, continuing"
+          fi
+          if "$$bin" backup restore -config "$$cfg" -from "$$imp" "$$id"; then
+            mkdir -p /share/imported
+            mv "$$imp/$$id" "/share/imported/$$id"
+            echo "import: restored $$id (moved to the imported folder)"
+          else
+            mv "$$imp/$$id" "$$imp/$$id.failed"
+            echo "import: FAILED for $$id, left as $$id.failed. Nothing else was changed by this step."
+          fi
+        fi
+        if [ ! -f /config/config.d/authz.db ]; then
+          "$$bin" admin create -config "$$cfg" -name admin -password "$$APP_PW"
+          echo "created the first account: admin (password shown on the app page in Umbrel)"
+        fi
+    environment:
+      APP_PW: ${APP_PASSWORD}
+    tmpfs:
+      - /tmp
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - ${APP_DATA_DIR}/data/config:/config
+      - ${UMBREL_ROOT}/data/storage/downloads/prusa-connect:/share
+
+  server:
+    # Upstream image, unmodified: https://github.com/prusa3d/prusa-connect (multi-arch, amd64 + arm64)
+    image: ghcr.io/prusa3d/prusa-connect:0.1.0-beta.3@sha256:52467861e36daa98abb5209d7642b9d0d1def434a6d419a99a108365ff8fb141
+    restart: on-failure
+    stop_grace_period: 20s
+    working_dir: /
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The second listener: printers dial this port. It answers only /p/register, /p/auth and /p/ws and
+    # returns 404 for everything else, so the dashboard and API stay behind the Umbrel login.
+    command: ["core", "-printer-addr", ":8797"]
+    ports:
+      - 8797:8797
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    volumes:
+      - ${APP_DATA_DIR}/data/config:/config
+      - ${APP_DATA_DIR}/data/data:/data
+      - ${APP_DATA_DIR}/data/files:/files
+      - ${APP_DATA_DIR}/data/storage:/storage
+      - ${APP_DATA_DIR}/data/tmp:/tmp
+    healthcheck:
+      test: ["CMD", "/prusa_connect", "core", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Writes a backup (accounts, printers, settings, config.yaml) to Downloads/prusa-connect/export
+  # when the app starts, then every 24 hours, and whenever a file named export-now appears in
+  # Downloads/prusa-connect. Keeps the newest 7.
+  exporter:
+    image: ghcr.io/prusa3d/prusa-connect:0.1.0-beta.3@sha256:52467861e36daa98abb5209d7642b9d0d1def434a6d419a99a108365ff8fb141
+    restart: on-failure
+    working_dir: /
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        bin=/prusa_connect
+        cfg=/config/config.yaml
+        last=0
+        while true; do
+          now=$$(date +%s)
+          if [ -f /share/export-now ] || [ $$((now - last)) -ge 86400 ]; then
+            if [ -f /config/config.d/authz.db ]; then
+              if "$$bin" backup create -config "$$cfg" -to /share/export; then
+                # keep the newest 7 backups
+                ls -1d /share/export/*/ 2>/dev/null | sort | head -n -7 | xargs -r rm -rf
+                chmod -R a+rX /share/export
+              else
+                echo "export: backup failed, will retry in 24 hours"
+              fi
+            fi
+            rm -f /share/export-now
+            last=$$now
+          fi
+          sleep 30
+        done
+    tmpfs:
+      - /tmp
+    depends_on:
+      server:
+        condition: service_healthy
+    volumes:
+      - ${APP_DATA_DIR}/data/config:/config
+      - ${UMBREL_ROOT}/data/storage/downloads/prusa-connect:/share
